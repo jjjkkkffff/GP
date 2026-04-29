@@ -5,10 +5,12 @@ import 'package:input_informtion_stdunt/services/firebase_service.dart';
 class AdminCourseEditorScreen extends StatefulWidget {
   final Course? course;
   final dynamic preselectedDepartmentId;
+  final dynamic collegeId; // Add collegeId to filter departments
   const AdminCourseEditorScreen({
     super.key,
     this.course,
     this.preselectedDepartmentId,
+    this.collegeId,
   });
 
   @override
@@ -53,7 +55,7 @@ class _AdminCourseEditorScreenState extends State<AdminCourseEditorScreen> {
       text: widget.course?.groups.join(',') ?? '',
     );
     _selectedDepartmentIds = Set<String>.from(widget.course?.departmentIds ?? []);
-    if (widget.preselectedDepartmentId != null) {
+    if (widget.preselectedDepartmentId != null && widget.preselectedDepartmentId != 'shared_courses') {
       _selectedDepartmentIds.add(widget.preselectedDepartmentId.toString());
     }
 
@@ -64,7 +66,11 @@ class _AdminCourseEditorScreenState extends State<AdminCourseEditorScreen> {
     setState(() => _isLoading = true);
     // Fetch Buildings & Departments
     final bQuery = await FirebaseService.db.collection('buildings').get();
-    final dQuery = await FirebaseService.db.collection('departments').get();
+    
+    // Only fetch departments for this college, if a collegeId is provided
+    final dQuery = widget.collegeId != null 
+        ? await FirebaseService.db.collection('departments').where('college_id', isEqualTo: widget.collegeId.toString()).get()
+        : await FirebaseService.db.collection('departments').get();
 
     _buildings = bQuery.docs.map((d) { final m = d.data(); m['id'] = d.id; return m; }).toList();
     _departments = dQuery.docs.map((d) { final m = d.data(); m['id'] = d.id; return m; }).toList();

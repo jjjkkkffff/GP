@@ -24,11 +24,14 @@ class _AdminSecurityManagementScreenState extends State<AdminSecurityManagementS
     setState(() => _isLoading = true);
     try {
       final query = await FirebaseService.db.collection('security_personnel').get();
-      final data = query.docs.map((d) {
-        final map = d.data();
-        map['id'] = d.id;
-        return map;
-      }).toList();
+      final data = query.docs
+          .map((d) {
+            final map = d.data();
+            map['id'] = d.id;
+            return map;
+          })
+          .where((map) => map['is_admin'] != true)
+          .toList();
       setState(() {
         _securityPersonnel = data;
         _isLoading = false;

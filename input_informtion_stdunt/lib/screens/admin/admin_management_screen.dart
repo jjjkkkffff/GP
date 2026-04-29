@@ -141,6 +141,20 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                           emailController.text, 
                           passwordController.text
                         );
+
+                        // Create a virtual account for the scanner app as well and save under its UID
+                        String? virtualUid;
+                        try {
+                          final virtualCred = await FirebaseService.createSecondaryUser(
+                            '${emailController.text.trim()}@security.app', 
+                            passwordController.text
+                          );
+                          virtualUid = virtualCred.user!.uid;
+                        } catch (_) {
+                          // If it already exists, unfortunately we can't easily get the UID without a cloud function
+                          // But we'll try to save it under the main UID regardless
+                        }
+
                         await FirebaseService.db.collection('admins').doc(cred.user!.uid).set({
                           'name': nameController.text,
                           'email': emailController.text,
@@ -148,6 +162,30 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                           if (selectedCollegeId != null) 'college_id': selectedCollegeId,
                           'password': passwordController.text,
                         });
+                        
+                        // Add to security_personnel to allow scanner app login (Main UID)
+                        await FirebaseService.db.collection('security_personnel').doc(cred.user!.uid).set({
+                          'name': nameController.text,
+                          'username': emailController.text,
+                          'email': emailController.text,
+                          'role': selectedCollegeId == null ? 'super_admin' : 'admin',
+                          'is_admin': true,
+                          'password': passwordController.text,
+                          'created_at': DateTime.now().toIso8601String(),
+                        });
+
+                        // Add to security_personnel under the Virtual UID
+                        if (virtualUid != null) {
+                          await FirebaseService.db.collection('security_personnel').doc(virtualUid).set({
+                            'name': nameController.text,
+                            'username': emailController.text,
+                            'email': '${emailController.text.trim()}@security.app',
+                            'role': selectedCollegeId == null ? 'super_admin' : 'admin',
+                            'is_admin': true,
+                            'password': passwordController.text,
+                            'created_at': DateTime.now().toIso8601String(),
+                          });
+                        }
                         if (context.mounted) {
                           Navigator.pop(context); // Close loading indicator
                           Navigator.pop(context); // Close add dialog
@@ -198,6 +236,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     if (confirm == true) {
       try {
         await FirebaseService.db.collection('admins').doc(id).delete();
+        await FirebaseService.db.collection('security_personnel').doc(id).delete();
         _fetchAdmins();
         if (mounted) {
           ScaffoldMessenger.of(

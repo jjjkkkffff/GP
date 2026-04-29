@@ -32,19 +32,132 @@ void main() async {
 
   // حساب المشرف الأساسي للمشروع
   try {
-    final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-      email: 'mkter378@gmail.com',
-      password: '0912867033',
-    );
-    await FirebaseFirestore.instance.collection('admins').doc(cred.user!.uid).set({
-      'email': 'mkter378@gmail.com',
-      'name': 'المدير العام',
-      'role': 'super_admin',
-    });
-    debugPrint('*** تم إنشاء حساب المشرف بنجاح ***');
+    String? uid;
+    try {
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: 'mkter378@gmail.com',
+        password: '0912867033',
+      );
+      uid = cred.user!.uid;
+    } catch (e) {
+      if (e.toString().contains('email-already-in-use')) {
+        // Find existing UID from Firestore 'admins' collection
+        final query = await FirebaseFirestore.instance
+            .collection('admins')
+            .where('email', isEqualTo: 'mkter378@gmail.com')
+            .get();
+        if (query.docs.isNotEmpty) {
+          uid = query.docs.first.id;
+        } else {
+          // If not in 'admins', try to sign in (as fallback)
+          try {
+            final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: 'mkter378@gmail.com',
+              password: '0912867033',
+            );
+            uid = cred.user!.uid;
+            await FirebaseAuth.instance.signOut();
+          } catch (signInError) {
+             debugPrint('Sign in fallback failed: $signInError');
+          }
+        }
+      } else {
+        rethrow;
+      }
+    }
+
+    if (uid != null) {
+      await FirebaseFirestore.instance.collection('admins').doc(uid).set({
+        'email': 'mkter378@gmail.com',
+        'name': 'المدير العام',
+        'role': 'super_admin',
+        'password': '0912867033',
+      }, SetOptions(merge: true));
+      
+      // Add super admin to security_personnel to allow scanner app login
+      await FirebaseFirestore.instance.collection('security_personnel').doc(uid).set({
+        'name': 'المدير العام',
+        'username': 'mkter378@gmail.com',
+        'email': 'mkter378@gmail.com',
+        'role': 'super_admin',
+        'is_admin': true,
+        'password': '0912867033',
+        'created_at': DateTime.now().toIso8601String(),
+      }, SetOptions(merge: true));
+      
+      // Create virtual accounts for the scanner app and save under their UIDs
+      String? virtualUid1;
+      try {
+        final cred1 = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: 'mkter378@gmail.com@security.app',
+          password: '0912867033',
+        );
+        virtualUid1 = cred1.user!.uid;
+      } catch (e) {
+        if (e.toString().contains('email-already-in-use')) {
+          try {
+            final cred1 = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: 'mkter378@gmail.com@security.app',
+              password: '0912867033',
+            );
+            virtualUid1 = cred1.user!.uid;
+            await FirebaseAuth.instance.signOut();
+          } catch (_) {}
+        }
+      }
+
+      String? virtualUid2;
+      try {
+        final cred2 = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: 'mkter378@security.app',
+          password: '0912867033',
+        );
+        virtualUid2 = cred2.user!.uid;
+      } catch (e) {
+        if (e.toString().contains('email-already-in-use')) {
+          try {
+            final cred2 = await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: 'mkter378@security.app',
+              password: '0912867033',
+            );
+            virtualUid2 = cred2.user!.uid;
+            await FirebaseAuth.instance.signOut();
+          } catch (_) {}
+        }
+      }
+
+      if (virtualUid1 != null) {
+        await FirebaseFirestore.instance.collection('security_personnel').doc(virtualUid1).set({
+          'name': 'المدير العام',
+          'username': 'mkter378@gmail.com',
+          'email': 'mkter378@gmail.com@security.app',
+          'role': 'super_admin',
+          'is_admin': true,
+          'password': '0912867033',
+          'created_at': DateTime.now().toIso8601String(),
+        }, SetOptions(merge: true));
+      }
+
+      if (virtualUid2 != null) {
+        await FirebaseFirestore.instance.collection('security_personnel').doc(virtualUid2).set({
+          'name': 'المدير العام',
+          'username': 'mkter378',
+          'email': 'mkter378@security.app',
+          'role': 'super_admin',
+          'is_admin': true,
+          'password': '0912867033',
+          'created_at': DateTime.now().toIso8601String(),
+        }, SetOptions(merge: true));
+      }
+      
+      debugPrint('*** تم إعداد حساب المشرف بنجاح (UID: $uid) ***');
+    } else {
+      debugPrint('*** لم نتمكن من العثور على UID للمشرف الأساسي ***');
+    }
   } catch (e) {
-    debugPrint('*** إنشاء حساب المشرف: $e ***');
+    debugPrint('*** خطأ في إعداد حساب المشرف: $e ***');
   }
+  
   runApp(const MyApp());
 }
 

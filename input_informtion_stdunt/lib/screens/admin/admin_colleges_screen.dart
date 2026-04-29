@@ -58,18 +58,13 @@ class _AdminCollegesScreenState extends State<AdminCollegesScreen> {
             onPressed: () async {
               if (controller.text.isNotEmpty) {
                 try {
-                  final docRef = await FirebaseService.db.collection('colleges').add({
+                  await FirebaseService.db.collection('colleges').add({
                     'name': controller.text,
-                  });
-                  // التوليد التلقائي للقسم العام
-                  await FirebaseService.db.collection('departments').add({
-                    'name': 'القسم العام',
-                    'college_id': docRef.id,
                   });
                   if (context.mounted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تم إضافة الكلية وإنشاء القسم العام بنجاح')),
+                      const SnackBar(content: Text('تم إضافة الكلية بنجاح')),
                     );
                   }
                   _fetchColleges();
@@ -186,6 +181,7 @@ class _AdminDepartmentsScreenState extends State<AdminDepartmentsScreen> {
   Future<void> _fetchDepartments() async {
     try {
       final data = await FirebaseService.getDepartments(widget.collegeId.toString());
+      data.insert(0, {'id': 'shared_courses', 'name': 'قسم مواد المشتركة'});
       setState(() {
         _departments = data;
         _isLoading = false;
@@ -317,10 +313,11 @@ class _AdminDepartmentsScreenState extends State<AdminDepartmentsScreen> {
                           },
                           tooltip: 'إدارة المواد',
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => _deleteDepartment(dept['id']),
-                        ),
+                        if (dept['id'] != 'shared_courses')
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () => _deleteDepartment(dept['id']),
+                          ),
                       ],
                     ),
                   ),

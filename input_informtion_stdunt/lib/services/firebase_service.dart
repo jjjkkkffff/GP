@@ -41,32 +41,43 @@ class FirebaseService {
   // Fetch courses for a department including the General Department of its college
   static Future<List<Map<String, dynamic>>> getCoursesForDepartment(String departmentId, String collegeId) async {
     try {
-      // 1. Get the general department for this college
+      // Fetch all departments for this college to filter shared courses
+      final deptsQuery = await db.collection('departments').where('college_id', isEqualTo: collegeId).get();
+      final collegeDeptIds = deptsQuery.docs.map((d) => d.id).toSet();
+
+      // Find the "General Department" ID for backward compatibility
       String? generalDeptId;
-      final deptsQuery = await db
-          .collection('departments')
-          .where('college_id', isEqualTo: collegeId)
-          .where('name', isEqualTo: 'القسم العام')
-          .get();
+      try {
+        final gDept = deptsQuery.docs.firstWhere((d) => d.data()['name'] == 'القسم العام');
+        generalDeptId = gDept.id;
+      } catch (_) {}
 
-      if (deptsQuery.docs.isNotEmpty) {
-        generalDeptId = deptsQuery.docs.first.id;
-      }
-
-      // Fetch ALL courses to allow local filtering for backward compatibility 
-      // (old general courses had NO department_id)
       final allCoursesQuery = await db.collection('courses').get();
       
       final filteredDocs = allCoursesQuery.docs.where((doc) {
         final data = doc.data();
-        final oldDep = data['department_id']?.toString();
         
-        // Old way of General (no department)
-        final isOldGeneral = oldDep == null || oldDep.isEmpty;
-        // Specific department
-        final isTargetDept = oldDep == departmentId;
-        // New way of General ('القسم العام' for this college)
-        final isNewGeneral = generalDeptId != null && oldDep == generalDeptId;
+        List<String> deps = [];
+        if (data['department_ids'] != null) {
+          deps = List<String>.from(data['department_ids'].map((x) => x.toString()));
+        } else if (data['department_id'] != null && data['department_id'].toString().isNotEmpty) {
+          deps = [data['department_id'].toString()];
+        }
+
+        // Is it the old system's university-wide general course?
+        final isOldGeneral = deps.isEmpty;
+        
+        if (departmentId == 'shared_courses') {
+          // A shared course is assigned to multiple departments, and at least one is in this college
+          return deps.length > 1 && deps.any((id) => collegeDeptIds.contains(id));
+        }
+
+        // New system: The course explicitly includes this department
+        final isTargetDept = deps.contains(departmentId);
+        
+        // Backward compatibility: If we're querying a specific department, 
+        // also include old general courses, and courses assigned to "القسم العام"
+        final isNewGeneral = generalDeptId != null && deps.contains(generalDeptId);
         
         return isOldGeneral || isTargetDept || isNewGeneral;
       });

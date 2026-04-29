@@ -25,6 +25,7 @@ class AdminDepartmentCoursesScreen extends StatefulWidget {
 class _AdminDepartmentCoursesScreenState
     extends State<AdminDepartmentCoursesScreen> {
   List<Course> _courses = [];
+  Map<String, String> _departmentNames = {};
   bool _isLoading = true;
 
   @override
@@ -36,6 +37,11 @@ class _AdminDepartmentCoursesScreenState
   Future<void> _fetchCourses() async {
     setState(() => _isLoading = true);
     try {
+      if (widget.departmentId == 'shared_courses') {
+        final depts = await FirebaseService.getDepartments(widget.collegeId.toString());
+        _departmentNames = { for (var d in depts) d['id']: d['name'] };
+      }
+
       final data = await FirebaseService.getCoursesForDepartment(
         widget.departmentId.toString(),
         widget.collegeId.toString(),
@@ -61,6 +67,7 @@ class _AdminDepartmentCoursesScreenState
         builder: (context) => AdminCourseEditorScreen(
           course: course,
           preselectedDepartmentId: widget.departmentId,
+          collegeId: widget.collegeId,
         ),
       ),
     );
@@ -194,8 +201,19 @@ class _AdminDepartmentCoursesScreenState
                       course.name,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text(
-                      'الكود: ${course.code} | المجموعات: ${course.groups.join(', ')}',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('الكود: ${course.code} | المجموعات: ${course.groups.join(', ')}'),
+                        if (widget.departmentId == 'shared_courses' && course.departmentIds.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'مشتركة بين: ${course.departmentIds.map((id) => _departmentNames[id] ?? 'مجهول').join(' و ')}',
+                              style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                      ],
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
